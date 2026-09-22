@@ -9,11 +9,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from pydantic import BaseModel
 
 from app.core.deps import get_current_admin, get_db
 from app.models.admin import AdminUser
 from app.models.category import Category, ProductCategory
 from app.models.product import Product
+from app.models.image import ProductImage
 from app.models.settings import CatalogSettings
 from app.models.source import SourceConnection
 from app.models.sync import SyncRun, SyncError
@@ -22,6 +24,8 @@ from app.schemas.schemas import (
     CategoryOut,
     CategoryUpdate,
     DashboardStats,
+    ImageCreate,
+    ImageOut,
     PaginatedProducts,
     ProductCreate,
     ProductDetail,
@@ -37,6 +41,11 @@ from app.sync.engine import run_sync
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+class ConnectionUpdate(BaseModel):
+    store_url: Optional[str] = None
+    notes: Optional[str] = None
 
 
 # ── Dashboard ────────────────────────────────────────────────────────────────
@@ -155,15 +164,31 @@ async def create_product(
         sku=data.sku,
         description=data.description,
         price=data.price,
+        compare_at_price=data.compare_at_price,
         stock=data.stock,
         availability=data.availability,
         is_active=data.is_active,
     )
     db.add(product)
+    await db.flush()
+
+    if data.category_ids:
+        for cid in data.category_ids:
+            db.add(ProductCategory(product_id=product.id, category_id=cid))
+
+    if data.image_urls:
+        for i, url in enumerate(data.image_urls):
+            if url.strip():
+                db.add(ProductImage(
+                    product_id=product.id,
+                    url=url.strip(),
+                    position=i,
+                    is_primary=(i == 0),
+                ))
+
     await db.commit()
     await db.refresh(product)
-    detail = await product_service.get_product_detail(db, product.id)
-    return detail
+    return await product_service.get_product_detail(db, product.id)
 
 
 @router.patch("/products/{product_id}", response_model=ProductDetail)
@@ -177,8 +202,23 @@ async def update_product(
     product = result.scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    for field, val in data.model_dump(exclude_none=True).items():
+
+    update_dict = data.model_dump(exclude_none=True)
+    category_ids = update_dict.pop("category_ids", None)
+
+    for field, val in update_dict.items():
         setattr(product, field, val)
+
+    if category_ids is not None:
+        existing_links = await db.execute(
+            select(ProductCategory).where(ProductCategory.product_id == product_id)
+        )
+        for link in existing_links.scalars().all():
+            await db.delete(link)
+        await db.flush()
+        for cid in category_ids:
+            db.add(ProductCategory(product_id=product_id, category_id=cid))
+
     await db.commit()
     return await product_service.get_product_detail(db, product_id)
 
@@ -195,6 +235,83 @@ async def delete_product(
         raise HTTPException(status_code=404, detail="Product not found")
     await db.delete(product)
     await db.commit()
+
+
+# ── Product Images ────────────────────────────────────────────────────────────
+@router.post("/products/{product_id}/images", response_model=ImageOut, status_code=201)
+async def add_product_image(
+    product_id: int,
+    data: ImageCreate,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_admin),
+):
+    result = await db.execute(select(Product).where(Product.id == product_id))
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    if data.is_primary:
+        existing = await db.execute(
+            select(ProductImage).where(ProductImage.product_id == product_id)
+        )
+        for img in existing.scalars().all():
+            img.is_primary = False
+
+    image = ProductImage(
+        product_id=product_id,
+        url=data.url,
+        alt_text=data.alt_text,
+        position=data.position,
+        is_primary=data.is_primary,
+    )
+    db.add(image)
+    await db.commit()
+    await db.refresh(image)
+    return image
+
+
+@router.delete("/products/{product_id}/images/{image_id}", status_code=204)
+async def delete_product_image(
+    product_id: int,
+    image_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_admin),
+):
+    result = await db.execute(
+        select(ProductImage).where(
+            ProductImage.id == image_id,
+            ProductImage.product_id == product_id,
+        )
+    )
+    img = result.scalar_one_or_none()
+    if not img:
+        raise HTTPException(status_code=404, detail="Image not found")
+    await db.delete(img)
+    await db.commit()
+
+
+@router.put("/products/{product_id}/images/{image_id}/primary", response_model=ImageOut)
+async def set_primary_image(
+    product_id: int,
+    image_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_admin),
+):
+    images_result = await db.execute(
+        select(ProductImage).where(ProductImage.product_id == product_id)
+    )
+    images = images_result.scalars().all()
+    target = None
+    for img in images:
+        if img.id == image_id:
+            img.is_primary = True
+            target = img
+        else:
+            img.is_primary = False
+    if not target:
+        raise HTTPException(status_code=404, detail="Image not found")
+    await db.commit()
+    await db.refresh(target)
+    return target
 
 
 # ── Categories ───────────────────────────────────────────────────────────────
@@ -364,3 +481,41 @@ async def get_sync_run_detail(
     if not sync_run:
         raise HTTPException(status_code=404, detail="Sync run not found")
     return SyncRunDetail.model_validate(sync_run)
+
+
+@router.patch("/connections/{source_type}", response_model=SourceConnectionOut)
+async def update_connection(
+    source_type: str,
+    data: ConnectionUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_admin),
+):
+    """Update connection URL or notes for Shopify or WooCommerce."""
+    result = await db.execute(
+        select(SourceConnection).where(SourceConnection.source_type == source_type)
+    )
+    conn = result.scalar_one_or_none()
+    if not conn:
+        conn = SourceConnection(source_type=source_type)
+        db.add(conn)
+    if data.store_url is not None:
+        conn.store_url = data.store_url
+    if data.notes is not None:
+        conn.notes = data.notes
+    await db.commit()
+    await db.refresh(conn)
+    return conn
+
+
+@router.post("/seed-demo")
+async def seed_demo(
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_admin),
+):
+    """
+    DEV/TEST ONLY: Seed 50+ Shopify demo products and 50+ WooCommerce demo products.
+    Used for local development, automated testing, and preview demonstrations.
+    Does NOT substitute real live Shopify GraphQL or WooCommerce REST API synchronization.
+    """
+    from app.db.demo_data import seed_demo_catalog
+    return await seed_demo_catalog(db)

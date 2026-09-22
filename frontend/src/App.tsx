@@ -1,122 +1,150 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import React, { useState, useEffect } from 'react';
+import { CatalogProvider, useCatalog } from './context/CatalogContext';
+import { DesignA } from './components/designs/DesignA/DesignA';
+import { DesignB } from './components/designs/DesignB/DesignB';
+import { ProductDetailModal } from './components/common/ProductDetailModal';
+import { WhatsAppEnquiryDrawer } from './components/common/WhatsAppEnquiryDrawer';
+import { WishlistDrawer } from './components/common/WishlistDrawer';
+import { AdminLogin } from './components/admin/AdminLogin';
+import { AdminLayout } from './components/admin/AdminLayout';
+import { api } from './api/client';
+import { Sparkles, Eye, ShieldCheck, X } from 'lucide-react';
 
-function App() {
-  const [count, setCount] = useState(0)
+function CatalogRoot() {
+  const {
+    activeDesign,
+    settings,
+    designOverride,
+    setActiveDesignOverride,
+  } = useCatalog();
 
+  const [view, setView] = useState<'catalog' | 'admin'>(() => {
+    return window.location.hash === '#admin' || window.location.pathname.startsWith('/admin')
+      ? 'admin'
+      : 'catalog';
+  });
+
+  const [devBarDismissed, setDevBarDismissed] = useState(false);
+
+  // Sync hash with view state
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (window.location.hash === '#admin') {
+        setView('admin');
+      } else if (window.location.hash === '#catalog' || !window.location.hash) {
+        setView('catalog');
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const navigateToAdmin = () => {
+    window.location.hash = '#admin';
+    setView('admin');
+  };
+
+  const navigateToCatalog = () => {
+    window.location.hash = '#catalog';
+    setView('catalog');
+  };
+
+  // If in Admin view
+  if (view === 'admin') {
+    if (!api.isAuthenticated()) {
+      return (
+        <AdminLogin
+          onLoginSuccess={() => setView('admin')}
+          onBackToCatalog={navigateToCatalog}
+        />
+      );
+    }
+    return (
+      <AdminLayout
+        onBackToCatalog={navigateToCatalog}
+        onLogout={() => setView('catalog')}
+      />
+    );
+  }
+
+  // Customer Catalog view
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="relative min-h-screen">
+      {/* ── Discreet Evaluator Top Pill ──────────────────────────────────────── */}
+      {!devBarDismissed && (
+        <div className="sticky top-0 z-50 bg-stone-900 text-stone-100 px-3 py-1.5 text-xs flex items-center justify-between border-b border-stone-800 shadow-md">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="font-semibold text-stone-300">
+              Active Design (from backend):{' '}
+              <span className="text-amber-400 font-bold uppercase">
+                {settings?.active_design || 'design_a'}
+              </span>
+            </span>
+            {designOverride && (
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-mono">
+                Preview Override: {designOverride}
+              </span>
+            )}
+          </div>
 
-      <div className="ticks"></div>
+          <div className="flex items-center gap-2">
+            {/* Quick Preview Toggle (convenience for examination) */}
+            <button
+              onClick={() => {
+                if (designOverride) {
+                  setActiveDesignOverride(null);
+                } else {
+                  setActiveDesignOverride(activeDesign === 'design_a' ? 'design_b' : 'design_a');
+                }
+              }}
+              className="px-2.5 py-0.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[11px] font-medium border border-stone-700 flex items-center gap-1 transition"
+            >
+              <Eye size={12} />
+              {designOverride
+                ? 'Reset to Backend Setting'
+                : `Preview ${activeDesign === 'design_a' ? 'Design B (Dark)' : 'Design A (Light)'}`}
+            </button>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+            {/* Direct Admin Link */}
+            <button
+              onClick={navigateToAdmin}
+              className="px-2.5 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-[11px] transition flex items-center gap-1"
+            >
+              <ShieldCheck size={12} />
+              Admin Panel
+            </button>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+            <button
+              onClick={() => setDevBarDismissed(true)}
+              className="text-stone-400 hover:text-white p-0.5 ml-1"
+              title="Dismiss helper bar"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Render the Active Design */}
+      {activeDesign === 'design_b' ? (
+        <DesignB onOpenAdmin={navigateToAdmin} />
+      ) : (
+        <DesignA onOpenAdmin={navigateToAdmin} />
+      )}
+
+      {/* Global Modals & Drawers */}
+      <ProductDetailModal />
+      <WhatsAppEnquiryDrawer />
+      <WishlistDrawer />
+    </div>
+  );
 }
 
-export default App
+export default function App() {
+  return (
+    <CatalogProvider>
+      <CatalogRoot />
+    </CatalogProvider>
+  );
+}

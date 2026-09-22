@@ -98,6 +98,14 @@ class ProductDetail(BaseModel):
     updated_at: datetime
 
 
+# ── Image Create Schema ────────────────────────────────────────────────────────
+class ImageCreate(BaseModel):
+    url: str
+    alt_text: Optional[str] = None
+    position: int = 0
+    is_primary: bool = False
+
+
 # ── Product Admin CRUD ────────────────────────────────────────────────────────
 class ProductCreate(BaseModel):
     name: str
@@ -105,10 +113,13 @@ class ProductCreate(BaseModel):
     sku: Optional[str] = None
     description: Optional[str] = None
     price: Optional[float] = None
+    compare_at_price: Optional[float] = None
     stock: Optional[int] = None
     availability: str = "in_stock"
     is_active: bool = True
     source_type: str = "manual"
+    category_ids: Optional[List[int]] = []
+    image_urls: Optional[List[str]] = []
 
 
 class ProductUpdate(BaseModel):
@@ -121,6 +132,7 @@ class ProductUpdate(BaseModel):
     stock: Optional[int] = None
     availability: Optional[str] = None
     is_active: Optional[bool] = None
+    category_ids: Optional[List[int]] = None
 
 
 # ── Paginated Response ────────────────────────────────────────────────────────

@@ -32,6 +32,10 @@ async def _seed_admin(db: AsyncSession):
         )
         db.add(admin)
         logger.info(f"Created default admin: {settings.admin_email}")
+    else:
+        # Sync password with environment variable on startup
+        existing.hashed_password = get_password_hash(settings.admin_password)
+        existing.is_active = True
 
 
 async def _seed_settings(db: AsyncSession):
