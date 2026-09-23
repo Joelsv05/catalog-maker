@@ -1,21 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Search,
-  Heart,
-  MessageCircle,
-  X,
-  Plus,
-  Check,
-  Sparkles,
-  ArrowRight,
-  Filter,
-  Eye,
-  Sliders,
-  Layers,
-} from 'lucide-react';
+import { Search, Heart, MessageCircle, X, Plus, Check, Sparkles, Eye } from 'lucide-react';
 import { useCatalog } from '../../../context/CatalogContext';
 import { api } from '../../../api/client';
-import type { ProductListItem, PaginatedProducts } from '../../../types/catalog';
+import type { PaginatedProducts } from '../../../types/catalog';
 import { ImageWithFallback } from '../../common/ImageWithFallback';
 
 interface DesignBProps {
@@ -40,6 +27,7 @@ export const DesignB: React.FC<DesignBProps> = ({ onOpenAdmin }) => {
   } = useCatalog();
 
   const [productsData, setProductsData] = useState<PaginatedProducts | null>(null);
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -58,6 +46,8 @@ export const DesignB: React.FC<DesignBProps> = ({ onOpenAdmin }) => {
 
   // Fetch products
   useEffect(() => {
+    let cancelled = false;
+    setError(false);
     setLoading(true);
     api
       .getProducts({
@@ -68,14 +58,17 @@ export const DesignB: React.FC<DesignBProps> = ({ onOpenAdmin }) => {
         availability: availabilityFilter !== 'all' ? availabilityFilter : undefined,
       })
       .then((data) => {
+        if (cancelled) return;
         setProductsData(data);
       })
       .catch((err) => {
+        if (!cancelled) setError(true);
         console.error('Failed to load products in Design B:', err);
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
+    return () => { cancelled = true; };
   }, [page, selectedCategoryId, debouncedSearch, availabilityFilter]);
 
   const items = productsData?.items || [];
@@ -260,7 +253,7 @@ export const DesignB: React.FC<DesignBProps> = ({ onOpenAdmin }) => {
           </span>
         </div>
 
-        {loading ? (
+        {error ? <p role="alert" className="p-8 text-center">Unable to load products. Please refresh to try again.</p> : loading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {Array.from({ length: 12 }).map((_, i) => (
               <div

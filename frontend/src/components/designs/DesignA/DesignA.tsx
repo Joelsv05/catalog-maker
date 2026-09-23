@@ -1,21 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Search,
-  Heart,
-  MessageCircle,
-  Filter,
-  ArrowUpDown,
-  Sparkles,
-  SlidersHorizontal,
-  X,
-  Plus,
-  Check,
-  ChevronRight,
-  ShieldAlert,
-} from 'lucide-react';
+import { Search, Heart, MessageCircle, ArrowUpDown, X, Plus, Check, ChevronRight } from 'lucide-react';
 import { useCatalog } from '../../../context/CatalogContext';
 import { api } from '../../../api/client';
-import type { ProductListItem, PaginatedProducts } from '../../../types/catalog';
+import type { PaginatedProducts } from '../../../types/catalog';
 import { ImageWithFallback } from '../../common/ImageWithFallback';
 
 interface DesignAProps {
@@ -40,6 +27,7 @@ export const DesignA: React.FC<DesignAProps> = ({ onOpenAdmin }) => {
   } = useCatalog();
 
   const [productsData, setProductsData] = useState<PaginatedProducts | null>(null);
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,6 +47,8 @@ export const DesignA: React.FC<DesignAProps> = ({ onOpenAdmin }) => {
 
   // Fetch products
   useEffect(() => {
+    let cancelled = false;
+    setError(false);
     setLoading(true);
     api
       .getProducts({
@@ -69,14 +59,17 @@ export const DesignA: React.FC<DesignAProps> = ({ onOpenAdmin }) => {
         availability: availabilityFilter !== 'all' ? availabilityFilter : undefined,
       })
       .then((data) => {
+        if (cancelled) return;
         setProductsData(data);
       })
       .catch((err) => {
+        if (!cancelled) setError(true);
         console.error('Failed to load products in Design A:', err);
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
+    return () => { cancelled = true; };
   }, [page, selectedCategoryId, debouncedSearch, availabilityFilter]);
 
   // Client-side sorting for current page items
@@ -282,7 +275,7 @@ export const DesignA: React.FC<DesignAProps> = ({ onOpenAdmin }) => {
         </div>
 
         {/* Loading Skeleton Grid */}
-        {loading ? (
+        {error ? <p role="alert" className="p-8 text-center">Unable to load products. Please refresh to try again.</p> : loading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
             {Array.from({ length: 12 }).map((_, i) => (
               <div

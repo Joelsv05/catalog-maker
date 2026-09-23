@@ -124,7 +124,7 @@ def _build_shopify_demo_products() -> List[Dict[str, Any]]:
             ]
             
             products.append({
-                "source_type": "shopify",
+                "source_type": "manual",
                 "external_product_id": f"gid://shopify/Product/demo-{10000 + count}",
                 "name": name,
                 "slug": slug,
@@ -198,7 +198,7 @@ def _build_woocommerce_demo_products() -> List[Dict[str, Any]]:
             ]
             
             products.append({
-                "source_type": "woocommerce",
+                "source_type": "manual",
                 "external_product_id": f"woo-demo-{20000 + count}",
                 "name": name,
                 "slug": slug,
@@ -277,7 +277,7 @@ async def seed_demo_catalog(db: AsyncSession) -> Dict[str, Any]:
                 compare_at_price=item["compare_at_price"],
                 stock=item["stock"],
                 availability=item["availability"],
-                source_url=item["source_url"],
+                source_url=None,
                 is_active=item["is_active"],
             )
             db.add(product)
@@ -337,34 +337,6 @@ async def seed_demo_catalog(db: AsyncSession) -> Dict[str, Any]:
                     )
                 )
 
-    # Record source connection metadata
-    now = datetime.now(timezone.utc)
-    for st, count in [("shopify", len(shopify_data)), ("woocommerce", len(woo_data))]:
-        sc_res = await db.execute(select(SourceConnection).where(SourceConnection.source_type == st))
-        sc = sc_res.scalar_one_or_none()
-        if not sc:
-            sc = SourceConnection(source_type=st)
-            db.add(sc)
-        sc.is_connected = True
-        sc.last_sync_at = now
-        sc.last_sync_status = "completed"
-        sc.product_count = count
-        
-        # Also log a completed sync run
-        sr = SyncRun(
-            source_type=st,
-            started_at=now,
-            finished_at=now,
-            status="completed",
-            products_discovered=count,
-            products_added=count,
-            products_updated=0,
-            products_unchanged=0,
-            products_failed=0,
-            summary=f"Dev/Evaluation Demo import: {count} {st} products loaded successfully.",
-        )
-        db.add(sr)
-
     # Set business settings defaults if empty
     settings_res = await db.execute(select(CatalogSettings))
     cs = settings_res.scalar_one_or_none()
@@ -385,7 +357,7 @@ async def seed_demo_catalog(db: AsyncSession) -> Dict[str, Any]:
         "shopify_products_count": len(shopify_data),
         "woocommerce_products_count": len(woo_data),
         "total_demo_products": len(shopify_data) + len(woo_data),
-        "message": "Demo products successfully imported for evaluation & development."
+        "message": "Local demo data only; no provider connection or real import was performed."
     }
 
 

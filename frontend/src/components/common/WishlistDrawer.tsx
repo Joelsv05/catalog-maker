@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, X, Trash2, MessageCircle, ExternalLink, ArrowRight } from 'lucide-react';
+import { Heart, X, Trash2, MessageCircle, ArrowRight } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import { ImageWithFallback } from './ImageWithFallback';
 
@@ -26,7 +26,8 @@ export const WishlistDrawer: React.FC = () => {
       primary_image_url: w.primary_image_url,
     }));
     const url = generateWhatsAppUrl(items);
-    window.open(url, '_blank');
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    else alert('WhatsApp contact is not configured yet.');
   };
 
   return (

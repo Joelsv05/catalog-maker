@@ -112,7 +112,7 @@ async def get_products(
     )
 
 
-async def get_product_detail(db: AsyncSession, product_id: int) -> Optional[ProductDetail]:
+async def get_product_detail(db: AsyncSession, product_id: int, public: bool = True) -> Optional[ProductDetail]:
     """Return full product detail including images, variants, categories."""
     q = (
         select(Product)
@@ -121,7 +121,8 @@ async def get_product_detail(db: AsyncSession, product_id: int) -> Optional[Prod
             selectinload(Product.variants),
             selectinload(Product.product_categories).selectinload(ProductCategory.category),
         )
-        .where(Product.id == product_id, Product.is_active == True)
+        .where(Product.id == product_id)
+        .where(Product.is_active == True if public else True)
     )
     result = await db.execute(q)
     product = result.scalar_one_or_none()

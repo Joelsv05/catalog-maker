@@ -8,7 +8,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
   alt = 'Product image',
   className = '',
-  fallbackSrc = 'https://images.unsplash.com/photo-1600121848594-d8644e57abab?auto=format&fit=crop&w=600&q=80',
+  fallbackSrc = '/image-placeholder.svg',
   ...props
 }) => {
   const [loaded, setLoaded] = useState(false);
@@ -24,6 +24,8 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
       )}
       <img
         src={finalSrc}
+        srcSet={!error && src?.includes('images.unsplash.com') ? [320, 640, 960].map(w => `${src.replace(/([?&])w=\d+/, '$1w=' + w)} ${w}w`).join(', ') : undefined}
+        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 400px"
         alt={alt}
         loading="lazy"
         decoding="async"
@@ -35,7 +37,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
           }
         }}
         className={`w-full h-full object-cover transition-opacity duration-300 ${
-          loaded ? 'opacity-100' : 'opacity-0'
+          loaded || error || !src ? 'opacity-100' : 'opacity-0'
         }`}
         {...props}
       />

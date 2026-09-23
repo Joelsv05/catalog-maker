@@ -41,7 +41,23 @@ export function setToken(token: string | null) {
   }
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+const cache = new Map<string, { expires: number; promise: Promise<unknown> }>();
+
+function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const read = !options.method || options.method === 'GET';
+  const cacheable = read && endpoint.startsWith('/api/v1/catalog/') && !endpoint.endsWith('/settings');
+  if (!read) cache.clear();
+  const existing = cache.get(endpoint);
+  if (cacheable && existing && existing.expires > Date.now()) return existing.promise as Promise<T>;
+  const promise = fetchRequest<T>(endpoint, options).catch(error => { cache.delete(endpoint); throw error; });
+  if (cacheable) {
+    if (cache.size >= 100) cache.delete(cache.keys().next().value!);
+    cache.set(endpoint, { expires: Date.now() + 15000, promise });
+  }
+  return promise;
+}
+
+async function fetchRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
   const headers = new Headers(options.headers || {});
 
@@ -50,7 +66,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   const token = getToken();
-  if (token) {
+  if (token && !endpoint.startsWith('/api/v1/catalog/')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 

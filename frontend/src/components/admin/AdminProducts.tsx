@@ -1,27 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Plus,
-  Search,
-  Edit,
-  Trash2,
-  Image as ImageIcon,
-  Check,
-  X,
-  AlertTriangle,
-  RefreshCw,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
-  Star,
-} from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Plus, Search, Edit, Trash2, Image as ImageIcon, X, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { api } from '../../api/client';
-import type {
-  Category,
-  PaginatedProducts,
-  ProductDetail,
-  ProductListItem,
-  ProductImage,
-} from '../../types/catalog';
+import type { Category, PaginatedProducts, ProductDetail } from '../../types/catalog';
 import { ImageWithFallback } from '../common/ImageWithFallback';
 
 export const AdminProducts: React.FC = () => {
@@ -71,7 +51,7 @@ export const AdminProducts: React.FC = () => {
   }, []);
 
   // Load products
-  const loadProducts = () => {
+  const loadProducts = useCallback(() => {
     setLoading(true);
     api
       .getAdminProducts({
@@ -85,11 +65,11 @@ export const AdminProducts: React.FC = () => {
       .then(setProductsData)
       .catch(console.error)
       .finally(() => setLoading(false));
-  };
+  }, [page, debouncedSearch, selectedCat, sourceType, availability]);
 
   useEffect(() => {
     loadProducts();
-  }, [page, debouncedSearch, selectedCat, sourceType, availability]);
+  }, [loadProducts]);
 
   // Delete product
   const handleDeleteProduct = async (id: number) => {

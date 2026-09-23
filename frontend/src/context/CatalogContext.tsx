@@ -1,11 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import type {
-  CatalogSettings,
-  Category,
-  ProductListItem,
-  WishlistItem,
-  WhatsAppEnquiryItem,
-} from '../types/catalog';
+import type { CatalogSettings, Category, ProductListItem, WishlistItem, WhatsAppEnquiryItem } from '../types/catalog';
 import { api } from '../api/client';
 
 interface CatalogContextType {
@@ -46,7 +40,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [wishlist, setWishlist] = useState<WishlistItem[]>(() => {
     try {
       const stored = localStorage.getItem(WISHLIST_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
+      const parsed = stored ? JSON.parse(stored) : [];
+      return Array.isArray(parsed) ? parsed.filter(item => item && Number.isInteger(item.id) && typeof item.name === "string") : [];
     } catch {
       return [];
     }
@@ -54,7 +49,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [enquiryItems, setEnquiryItems] = useState<WhatsAppEnquiryItem[]>([]);
   const [isEnquiryDrawerOpen, setIsEnquiryDrawerOpen] = useState(false);
-  const [activeProductId, setActiveProductId] = useState<number | null>(null);
+  const [activeProductId, setActiveProductId] = useState<number | null>(() => { const id = Number(new URLSearchParams(location.search).get("product")); return id > 0 ? id : null; });
 
   const fetchSettings = async () => {
     try {
@@ -77,6 +72,10 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     fetchSettings();
     fetchCategories();
+    const refresh = () => { void fetchSettings(); };
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { window.removeEventListener("focus", refresh); clearInterval(timer); };
   }, []);
 
   // Save wishlist to localStorage whenever it changes
@@ -154,7 +153,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     itemsToEnquire?: WhatsAppEnquiryItem[],
     singleNote?: string
   ): string => {
-    const rawNumber = settings?.whatsapp_number || '+919876543210';
+    const rawNumber = settings?.whatsapp_number || '';
+    if (!rawNumber.replace(/[^0-9]/g, '')) return ''; 
     // Clean phone number: digits and optional leading +
     const cleanPhone = rawNumber.replace(/[^0-9]/g, '');
     const currentDomain = window.location.origin;
@@ -186,7 +186,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const closeProductModal = () => setActiveProductId(null);
 
   // Active design: backend settings determines it by default; dev override allowed for convenience
-  const activeDesign = designOverride || settings?.active_design || 'design_a';
+  const activeDesign = (import.meta.env.DEV ? designOverride : null) || settings?.active_design || 'design_a';
 
   return (
     <CatalogContext.Provider

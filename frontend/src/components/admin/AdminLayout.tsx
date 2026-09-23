@@ -1,14 +1,5 @@
 import React, { useState } from 'react';
-import {
-  LayoutDashboard,
-  Package,
-  FolderTree,
-  Settings,
-  RefreshCw,
-  LogOut,
-  ExternalLink,
-  Store,
-} from 'lucide-react';
+import { LayoutDashboard, Package, FolderTree, Settings, RefreshCw, LogOut, ExternalLink } from 'lucide-react';
 import { api } from '../../api/client';
 import { AdminDashboard } from './AdminDashboard';
 import { AdminProducts } from './AdminProducts';

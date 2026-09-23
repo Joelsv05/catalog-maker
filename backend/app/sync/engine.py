@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import AsyncSessionLocal
@@ -44,6 +44,7 @@ async def run_sync(source_type: str, sync_run_id: int) -> None:
         except Exception as exc:
             logger.error(f"Fatal sync error for {source_type}: {exc}", exc_info=True)
             # Mark sync run as failed
+            await db.rollback()
             result = await db.execute(select(SyncRun).where(SyncRun.id == sync_run_id))
             sync_run = result.scalar_one_or_none()
             if sync_run:
@@ -75,8 +76,10 @@ async def _do_sync(db: AsyncSession, source_type: str, sync_run_id: int) -> None
         async for raw_product in product_generator:
             discovered += 1
             try:
-                normalized = normalizer(raw_product)
-                result = await _upsert_product(db, normalized)
+                async with db.begin_nested():
+                    normalized = normalizer(raw_product)
+                    result = await _upsert_product(db, normalized)
+                    await db.flush()
                 if result == "added":
                     added += 1
                 elif result == "updated":
@@ -88,7 +91,6 @@ async def _do_sync(db: AsyncSession, source_type: str, sync_run_id: int) -> None
             except Exception as prod_exc:
                 failed += 1
                 # Rollback this product's partial changes
-                await db.rollback()
                 ext_id = getattr(raw_product, "id", str(raw_product)[:50] if isinstance(raw_product, str) else "unknown")
                 if isinstance(raw_product, dict):
                     ext_id = str(raw_product.get("id", "unknown"))
@@ -110,6 +112,11 @@ async def _do_sync(db: AsyncSession, source_type: str, sync_run_id: int) -> None
         sync_run.finished_at = datetime.now(timezone.utc)
         sync_run.products_discovered = discovered
         sync_run.products_failed = failed
+        sync_run.products_added = added
+        sync_run.products_updated = updated
+        sync_run.products_unchanged = unchanged
+        db.add(SyncError(sync_run_id=sync_run_id, error_type=type(fetch_exc).__name__,
+                         error_message="Source request failed; check credentials and provider availability."))
         await db.commit()
 
         # Update source connection
@@ -131,7 +138,7 @@ async def _do_sync(db: AsyncSession, source_type: str, sync_run_id: int) -> None
     await db.commit()
 
     # Update source connection record
-    await _update_source_connection(db, source_type, True, added + updated)
+    await _update_source_connection(db, source_type, True, status=sync_run.status)
     logger.info(sync_run.summary)
 
 
@@ -160,6 +167,22 @@ async def _upsert_product(db: AsyncSession, normalized: Dict[str, Any]) -> str:
     # Update scalar fields
     changed = _update_product_fields(product, normalized) or is_new
 
+    if not is_new:
+        for model, key, fields in (
+            (ProductImage, "images", ("url", "alt_text", "position", "is_primary")),
+            (ProductVariant, "variants", ("external_variant_id", "title", "sku", "price", "compare_at_price", "stock", "is_available", "option1", "option2", "option3")),
+        ):
+            rows = (await db.execute(select(model).where(model.product_id == product.id))).scalars().all()
+            defaults = {"position": 0, "is_primary": False, "is_available": True}
+            old = sorted([tuple(getattr(row, f) for f in fields) for row in rows], key=repr)
+            new = sorted([tuple(row.get(f, defaults.get(f)) for f in fields) for row in normalized.get(key, [])], key=repr)
+            changed = changed or old != new
+        slugs = (await db.execute(select(Category.slug).join(ProductCategory).where(ProductCategory.product_id == product.id))).scalars().all()
+        changed = changed or set(slugs) != {c.get("slug") or _slugify(c["name"]) for c in normalized.get("categories", [])}
+
+    if not changed:
+        return "unchanged"
+
     # Flush to get ID for new products
     await db.flush()
 
@@ -184,9 +207,12 @@ def _update_product_fields(product: Product, data: Dict[str, Any]) -> bool:
     ]
     changed = False
     for field in fields:
-        if field in data and data[field] is not None:
+        if field in data:
             new_val = data[field]
             old_val = getattr(product, field, None)
+            if field == "source_updated_at":
+                from app.integrations.timestamps import parse_timestamp
+                new_val, old_val = parse_timestamp(new_val), parse_timestamp(old_val)
             if old_val != new_val:
                 setattr(product, field, new_val)
                 changed = True
@@ -270,7 +296,7 @@ async def _sync_categories(
 
 
 async def _update_source_connection(
-    db: AsyncSession, source_type: str, success: bool, product_count: int = 0
+    db: AsyncSession, source_type: str, success: bool, status: str = "completed"
 ) -> None:
     result = await db.execute(
         select(SourceConnection).where(SourceConnection.source_type == source_type)
@@ -282,7 +308,6 @@ async def _update_source_connection(
 
     conn.is_connected = success
     conn.last_sync_at = datetime.now(timezone.utc)
-    conn.last_sync_status = "completed" if success else "failed"
-    if product_count > 0:
-        conn.product_count = product_count
+    conn.last_sync_status = status if success else "failed"
+    conn.product_count = (await db.execute(select(func.count(Product.id)).where(Product.source_type == source_type))).scalar_one()
     await db.commit()

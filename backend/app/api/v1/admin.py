@@ -144,7 +144,7 @@ async def get_product_admin(
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(get_current_admin),
 ):
-    product = await product_service.get_product_detail(db, product_id)
+    product = await product_service.get_product_detail(db, product_id, public=False)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     return product
@@ -188,7 +188,7 @@ async def create_product(
 
     await db.commit()
     await db.refresh(product)
-    return await product_service.get_product_detail(db, product.id)
+    return await product_service.get_product_detail(db, product.id, public=False)
 
 
 @router.patch("/products/{product_id}", response_model=ProductDetail)
@@ -203,7 +203,7 @@ async def update_product(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
 
-    update_dict = data.model_dump(exclude_none=True)
+    update_dict = data.model_dump(exclude_unset=True)
     category_ids = update_dict.pop("category_ids", None)
 
     for field, val in update_dict.items():
@@ -220,7 +220,7 @@ async def update_product(
             db.add(ProductCategory(product_id=product_id, category_id=cid))
 
     await db.commit()
-    return await product_service.get_product_detail(db, product_id)
+    return await product_service.get_product_detail(db, product_id, public=False)
 
 
 @router.delete("/products/{product_id}", status_code=204)
@@ -517,5 +517,8 @@ async def seed_demo(
     Used for local development, automated testing, and preview demonstrations.
     Does NOT substitute real live Shopify GraphQL or WooCommerce REST API synchronization.
     """
+    from app.core.config import settings
+    if settings.app_env == "production":
+        raise HTTPException(status_code=404, detail="Not found")
     from app.db.demo_data import seed_demo_catalog
     return await seed_demo_catalog(db)

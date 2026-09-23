@@ -1,17 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Package,
-  CheckCircle,
-  AlertTriangle,
-  FolderTree,
-  RefreshCw,
-  ShoppingBag,
-  Store,
-  Layers,
-  Sparkles,
-  ArrowRight,
-  TrendingUp,
-} from 'lucide-react';
+import { Package, CheckCircle, AlertTriangle, FolderTree, RefreshCw, ShoppingBag, Store, Layers, Sparkles, ArrowRight, TrendingUp } from 'lucide-react';
 import { api } from '../../api/client';
 import type { DashboardStats } from '../../types/catalog';
 

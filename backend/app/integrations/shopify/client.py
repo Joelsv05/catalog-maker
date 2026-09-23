@@ -12,14 +12,14 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-SHOPIFY_API_VERSION = "2024-10"
+from app.integrations.timestamps import parse_timestamp
 
 
 def _shopify_base_url() -> str:
     domain = settings.shopify_store_domain.strip().rstrip("/")
     if not domain:
         raise ValueError("SHOPIFY_STORE_DOMAIN is not configured")
-    return f"https://{domain}/admin/api/{SHOPIFY_API_VERSION}/graphql.json"
+    return f"https://{domain}/admin/api/{settings.shopify_api_version}/graphql.json"
 
 
 def _headers() -> dict:
@@ -56,6 +56,7 @@ query GetProducts($first: Int!, $after: String) {
           altText
         }
         images(first: 10) {
+          pageInfo { hasNextPage endCursor }
           edges {
             node {
               url
@@ -64,6 +65,7 @@ query GetProducts($first: Int!, $after: String) {
           }
         }
         variants(first: 50) {
+          pageInfo { hasNextPage endCursor }
           edges {
             node {
               id
@@ -81,6 +83,7 @@ query GetProducts($first: Int!, $after: String) {
           }
         }
         collections(first: 5) {
+          pageInfo { hasNextPage endCursor }
           edges {
             node {
               id
@@ -107,6 +110,7 @@ async def test_shopify_connection() -> Tuple[bool, str]:
                 headers=_headers(),
                 json={"query": "{ shop { name } }"},
             )
+            resp.raise_for_status()
             data = resp.json()
             if "errors" in data:
                 return False, f"GraphQL error: {data['errors']}"
@@ -147,10 +151,35 @@ async def fetch_all_products() -> AsyncGenerator[Dict[str, Any], None]:
             page_info = products_data.get("pageInfo", {})
 
             for edge in edges:
-                yield edge["node"]
+                node = edge['node']
+                for field, selection in (
+                    ('images', 'url altText'),
+                    ('variants', 'id title sku price compareAtPrice availableForSale inventoryQuantity selectedOptions { name value }'),
+                    ('collections', 'id title handle'),
+                ):
+                    connection = node.get(field, {})
+                    while connection.get('pageInfo', {}).get('hasNextPage'):
+                        next_cursor = connection['pageInfo']['endCursor']
+                        query = 'query($id: ID!, $after: String) { product(id: $id) { ' + field + '(first: 100, after: $after) { pageInfo { hasNextPage endCursor } edges { node { ' + selection + ' } } } } }'
+                        response = await client.post(_shopify_base_url(), headers=_headers(), json={
+                            'query': query, 'variables': {'id': node['id'], 'after': next_cursor},
+                        })
+                        response.raise_for_status()
+                        body = response.json()
+                        if body.get('errors'):
+                            raise ValueError('Shopify nested connection request failed')
+                        page = body['data']['product'][field]
+                        if page.get('pageInfo', {}).get('hasNextPage') and page['pageInfo']['endCursor'] == next_cursor:
+                            raise ValueError('Shopify returned a repeated nested cursor')
+                        connection['edges'].extend(page['edges'])
+                        connection['pageInfo'] = page['pageInfo']
+                yield node
 
             has_next = page_info.get("hasNextPage", False)
-            cursor = page_info.get("endCursor")
+            next_cursor = page_info.get("endCursor")
+            if has_next and (not next_cursor or next_cursor == cursor):
+                raise ValueError('Shopify returned an invalid pagination cursor')
+            cursor = next_cursor
             logger.info(f"Shopify: fetched {len(edges)} products, hasNextPage={has_next}")
 
 
@@ -222,7 +251,9 @@ def normalize_shopify_product(node: Dict[str, Any]) -> Dict[str, Any]:
         "availability": availability,
         "source_url": node.get("onlineStoreUrl"),
         "is_active": node.get("status", "ACTIVE") == "ACTIVE",
-        "source_updated_at": node.get("updatedAt"),
+        "source_updated_at": parse_timestamp(node.get("updatedAt")),
+        "sku": variants[0].get("sku") if variants else None,
+        "stock": sum(v["stock"] or 0 for v in variants) if variants else None,
         "images": images,
         "variants": variants,
         "categories": categories,

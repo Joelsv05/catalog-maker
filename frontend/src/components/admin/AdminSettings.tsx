@@ -1,23 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Settings,
-  MessageCircle,
-  Palette,
-  Check,
-  Sparkles,
-  LayoutGrid,
-  Moon,
-  Sun,
-  ShieldAlert,
-  ArrowRight,
-} from 'lucide-react';
+import { Settings, MessageCircle, Palette, Check, Sparkles, LayoutGrid, Moon, Sun, ArrowRight } from 'lucide-react';
 import { api } from '../../api/client';
 import { useCatalog } from '../../context/CatalogContext';
 import type { CatalogSettings } from '../../types/catalog';
 
 export const AdminSettings: React.FC = () => {
   const { refreshSettings } = useCatalog();
-  const [settings, setSettings] = useState<CatalogSettings | null>(null);
+  const [, setSettings] = useState<CatalogSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);

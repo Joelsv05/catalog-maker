@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit, Trash2, Eye, EyeOff, FolderTree, ArrowUp, ArrowDown, X } from 'lucide-react';
+import { Plus, Edit, Trash2, Eye, EyeOff, X } from 'lucide-react';
 import { api } from '../../api/client';
 import type { Category } from '../../types/catalog';
 
@@ -147,7 +147,7 @@ export const AdminCategories: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {categories.map((cat, idx) => (
+                {categories.map((cat) => (
                   <tr key={cat.id} className="hover:bg-stone-50/80 transition">
                     <td className="py-3 px-4 font-mono text-stone-400 font-semibold">
                       {cat.display_order}

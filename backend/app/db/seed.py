@@ -18,6 +18,8 @@ async def seed_initial_data():
     async with AsyncSessionLocal() as db:
         await _seed_admin(db)
         await _seed_settings(db)
+        from app.db.repair_demo import repair_legacy_demo
+        await repair_legacy_demo(db)
         await db.commit()
 
 

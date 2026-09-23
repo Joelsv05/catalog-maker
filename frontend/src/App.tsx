@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { CatalogProvider, useCatalog } from './context/CatalogContext';
 import { DesignA } from './components/designs/DesignA/DesignA';
 import { DesignB } from './components/designs/DesignB/DesignB';
@@ -8,7 +8,7 @@ import { WishlistDrawer } from './components/common/WishlistDrawer';
 import { AdminLogin } from './components/admin/AdminLogin';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { api } from './api/client';
-import { Sparkles, Eye, ShieldCheck, X } from 'lucide-react';
+import { Eye, ShieldCheck, X } from 'lucide-react';
 
 function CatalogRoot() {
   const {
@@ -24,6 +24,7 @@ function CatalogRoot() {
       : 'catalog';
   });
 
+  const [, setAuthRevision] = useState(0);
   const [devBarDismissed, setDevBarDismissed] = useState(false);
 
   // Sync hash with view state
@@ -54,7 +55,7 @@ function CatalogRoot() {
     if (!api.isAuthenticated()) {
       return (
         <AdminLogin
-          onLoginSuccess={() => setView('admin')}
+          onLoginSuccess={() => { setAuthRevision(n => n + 1); setView('admin'); }}
           onBackToCatalog={navigateToCatalog}
         />
       );
@@ -71,7 +72,7 @@ function CatalogRoot() {
   return (
     <div className="relative min-h-screen">
       {/* ── Discreet Evaluator Top Pill ──────────────────────────────────────── */}
-      {!devBarDismissed && (
+      {import.meta.env.DEV && !devBarDismissed && (
         <div className="sticky top-0 z-50 bg-stone-900 text-stone-100 px-3 py-1.5 text-xs flex items-center justify-between border-b border-stone-800 shadow-md">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />

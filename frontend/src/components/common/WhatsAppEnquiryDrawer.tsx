@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageCircle, X, Trash2, ArrowRight, ExternalLink } from 'lucide-react';
+import { MessageCircle, X, Trash2, ArrowRight } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import { ImageWithFallback } from './ImageWithFallback';
 
@@ -20,7 +20,8 @@ export const WhatsAppEnquiryDrawer: React.FC = () => {
 
   const handleSendWhatsApp = () => {
     const url = generateWhatsAppUrl();
-    window.open(url, '_blank');
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    else alert('WhatsApp contact is not configured yet.');
   };
 
   return (

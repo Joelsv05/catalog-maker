@@ -1,18 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ShoppingBag,
-  Store,
-  RefreshCw,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  Clock,
-  ArrowRight,
-  Sparkles,
-  ExternalLink,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
+import { ShoppingBag, Store, RefreshCw, CheckCircle2, AlertCircle, Clock, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../../api/client';
 import type { SourceConnection, SyncRun, SyncRunDetail } from '../../types/catalog';
 
@@ -35,7 +22,7 @@ export const AdminIntegrations: React.FC = () => {
 
   // Error detail modal / accordion
   const [selectedRunDetail, setSelectedRunDetail] = useState<SyncRunDetail | null>(null);
-  const [loadingRunId, setLoadingRunId] = useState<number | null>(null);
+  const [, setLoadingRunId] = useState<number | null>(null);
 
   const loadData = () => {
     setLoading(true);

@@ -1,17 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  X,
-  Heart,
-  MessageCircle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Share2,
-  PackageCheck,
-  PackageX,
-  Plus,
-} from 'lucide-react';
+import { X, Heart, MessageCircle, Check, ChevronLeft, ChevronRight, Maximize2, Share2, PackageCheck, PackageX, Plus } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import { api } from '../../api/client';
 import type { ProductDetail, ProductListItem } from '../../types/catalog';
@@ -33,6 +21,7 @@ export const ProductDetailModal: React.FC = () => {
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<ProductListItem[]>([]);
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -45,6 +34,11 @@ export const ProductDetailModal: React.FC = () => {
       return;
     }
 
+    let cancelled = false;
+    setError(false);
+    setProduct(null);
+    setLightboxOpen(false);
+    setSelectedVariantId(null);
     setLoading(true);
     setSelectedImageIndex(0);
 
@@ -53,6 +47,7 @@ export const ProductDetailModal: React.FC = () => {
       api.getRelatedProducts(activeProductId, 4),
     ])
       .then(([detail, rel]) => {
+        if (cancelled) return;
         setProduct(detail);
         setRelated(rel);
         if (detail.variants && detail.variants.length > 0) {
@@ -60,11 +55,13 @@ export const ProductDetailModal: React.FC = () => {
         }
       })
       .catch((err) => {
+        if (!cancelled) setError(true);
         console.error('Failed to load product detail:', err);
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
+    return () => { cancelled = true; };
   }, [activeProductId]);
 
   // Lock body scroll when modal is open
@@ -91,7 +88,7 @@ export const ProductDetailModal: React.FC = () => {
 
   const images = product?.images && product.images.length > 0
     ? product.images
-    : [{ id: 0, url: 'https://images.unsplash.com/photo-1600121848594-d8644e57abab', is_primary: true, position: 0 }];
+    : [{ id: 0, url: '/image-placeholder.svg', is_primary: true, position: 0 }];
 
   const handleShare = () => {
     const url = `${window.location.origin}?product=${product?.id}`;
@@ -108,7 +105,8 @@ export const ProductDetailModal: React.FC = () => {
       [{ id: product.id, name: product.name, price: displayPrice, sku: product.sku }],
       'single'
     );
-    window.open(url, '_blank');
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    else alert('WhatsApp contact is not configured yet.');
   };
 
   return (
@@ -154,19 +152,19 @@ export const ProductDetailModal: React.FC = () => {
 
       {/* Main Modal Box */}
       <div
-        className="relative w-full max-w-4xl max-h-[92vh] bg-white text-stone-900 rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden"
+        className="relative w-full max-w-4xl max-h-[92dvh] bg-white text-stone-900 rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
         <button
           onClick={closeProductModal}
-          className="absolute top-3 right-3 z-20 p-2 text-stone-500 hover:text-stone-900 bg-white/90 backdrop-blur rounded-full shadow hover:bg-stone-100 transition"
+          className="fixed top-3 right-3 z-50 p-2 text-stone-500 hover:text-stone-900 bg-white/90 backdrop-blur rounded-full shadow hover:bg-stone-100 transition"
           aria-label="Close product view"
         >
           <X size={20} />
         </button>
 
-        {loading || !product ? (
+        {error ? <p role="alert" className="p-12">Could not load this product. Close this window and try again.</p> : loading || !product ? (
           <div className="flex-1 p-12 flex flex-col items-center justify-center min-h-[400px]">
             <div className="w-10 h-10 border-4 border-amber-600 border-t-transparent rounded-full animate-spin mb-4" />
             <p className="text-stone-500 text-sm font-medium">Opening product details...</p>
@@ -174,8 +172,8 @@ export const ProductDetailModal: React.FC = () => {
         ) : (
           <>
             {/* Left Column: Image Gallery & Lightbox Trigger */}
-            <div className="md:w-1/2 bg-stone-50 flex flex-col border-b md:border-b-0 md:border-r border-stone-200">
-              <div className="relative aspect-square w-full bg-stone-100 group">
+            <div className="md:w-1/2 shrink-0 bg-stone-50 flex flex-col border-b md:border-b-0 md:border-r border-stone-200">
+              <div className="relative aspect-square max-h-[45dvh] md:max-h-none shrink-0 w-full bg-stone-100 group">
                 <ImageWithFallback
                   src={images[selectedImageIndex]?.url}
                   alt={product.name}
@@ -241,7 +239,7 @@ export const ProductDetailModal: React.FC = () => {
             </div>
 
             {/* Right Column: Details, Variants, Actions */}
-            <div className="md:w-1/2 flex flex-col p-5 sm:p-6 overflow-y-auto max-h-[85vh]">
+            <div className="md:w-1/2 shrink-0 min-w-0 flex flex-col p-5 sm:p-6 md:overflow-y-auto md:max-h-[85dvh]">
               {/* Category & Status */}
               <div className="flex items-center justify-between gap-2 mb-2 text-xs">
                 <span className="text-amber-700 font-semibold tracking-wide uppercase">
@@ -326,11 +324,7 @@ export const ProductDetailModal: React.FC = () => {
                 </h2>
                 <div className="text-sm text-stone-600 leading-relaxed space-y-2 max-h-40 overflow-y-auto pr-1">
                   {product.description ? (
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: product.description.replace(/\n/g, '<br/>'),
-                      }}
-                    />
+                    <p className="whitespace-pre-line">{new DOMParser().parseFromString(product.description, "text/html").body.textContent}</p>
                   ) : (
                     <p>No description provided.</p>
                   )}

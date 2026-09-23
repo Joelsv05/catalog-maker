@@ -9,6 +9,7 @@ import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.core.config import settings
+from app.integrations.timestamps import parse_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,20 @@ async def fetch_all_products() -> AsyncGenerator[Dict[str, Any], None]:
                 break
 
             for product in products:
+                if product.get("type") == "variable":
+                    product["variation_details"] = []
+                    variation_page = 1
+                    while True:
+                        resp = await client.get(
+                            f"{_woo_base_url()}/products/{product['id']}/variations",
+                            auth=_auth(), params={"page": variation_page, "per_page": 100},
+                        )
+                        resp.raise_for_status()
+                        variations = resp.json()
+                        product["variation_details"].extend(variations)
+                        if len(variations) < 100:
+                            break
+                        variation_page += 1
                 yield product
 
             logger.info(f"WooCommerce: fetched page {page} with {len(products)} products")
@@ -109,8 +124,17 @@ def normalize_woocommerce_product(product: Dict[str, Any]) -> Dict[str, Any]:
     # Variants (WooCommerce calls them "variations" — they're separate API objects)
     # For now, capture attribute combinations from product-level data
     variants = []
-    for attr in product.get("attributes", []):
-        pass  # Variations need a separate API call; handled in sync engine if needed
+    for v in product.get("variation_details", []):
+        options = [a.get("option", "") for a in v.get("attributes", [])]
+        variants.append({
+            "external_variant_id": str(v["id"]), "sku": v.get("sku"),
+            "title": " / ".join(options),
+            "price": float(v["price"]) if v.get("price") else None,
+            "compare_at_price": float(v["regular_price"]) if v.get("sale_price") and v.get("regular_price") else None,
+            "stock": v.get("stock_quantity"),
+            "is_available": v.get("stock_status") in ("instock", "onbackorder"),
+            **{f"option{i+1}": options[i] if i < len(options) else None for i in range(3)},
+        })
 
     # Categories
     categories = []
@@ -121,7 +145,7 @@ def normalize_woocommerce_product(product: Dict[str, Any]) -> Dict[str, Any]:
     # Availability
     stock_status = product.get("stock_status", "instock")
     in_stock = stock_status == "instock"
-    availability = "in_stock" if in_stock else "out_of_stock"
+    availability = "preorder" if stock_status == "onbackorder" else ("in_stock" if in_stock else "out_of_stock")
 
     stock_quantity = product.get("stock_quantity")
 
@@ -139,7 +163,7 @@ def normalize_woocommerce_product(product: Dict[str, Any]) -> Dict[str, Any]:
         "availability": availability,
         "source_url": product.get("permalink"),
         "is_active": product.get("status") == "publish",
-        "source_updated_at": product.get("date_modified"),
+        "source_updated_at": parse_timestamp(product.get("date_modified_gmt") or product.get("date_modified")),
         "images": images,
         "variants": variants,
         "categories": categories,

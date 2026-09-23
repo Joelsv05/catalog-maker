@@ -21,7 +21,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Initialize database and seed data on startup."""
     logger.info("Starting Catalog Maker API...")
-    await init_db()
+    if settings.app_env != 'production':
+        await init_db()
     await seed_initial_data()
     logger.info("Startup complete.")
     yield
