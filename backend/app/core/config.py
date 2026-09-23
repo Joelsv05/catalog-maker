@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(__import__("pathlib").Path(__file__).resolve().parents[3] / ".env"), ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -52,9 +52,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def secure_production(self):
         if self.app_env == "production":
-            if self.admin_password == "admin1234" or len(self.admin_password) < 12:
+            if self.admin_password in ("admin1234", "change-me-in-production") or len(self.admin_password) < 12:
                 raise ValueError("Production ADMIN_PASSWORD must be unique and at least 12 characters")
-            if self.jwt_secret_key == "dev-secret-please-change-in-production" or len(self.jwt_secret_key) < 32:
+            if self.jwt_secret_key in ("dev-secret-please-change-in-production", "your-very-long-random-secret-key-here") or len(self.jwt_secret_key) < 32:
                 raise ValueError("Production JWT_SECRET_KEY must be random and at least 32 characters")
             if not self.cors_origins_list or any(not o.startswith("https://") or "*" in o or "localhost" in o for o in self.cors_origins_list):
                 raise ValueError("Production CORS_ORIGINS must contain explicit HTTPS origins")

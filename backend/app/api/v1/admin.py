@@ -441,6 +441,9 @@ async def trigger_sync(
         raise HTTPException(status_code=400, detail="Unknown source type")
 
     # Create sync run record
+    running = (await db.execute(select(SyncRun).where(SyncRun.source_type == source_type, SyncRun.status == 'running'))).scalars().first()
+    if running:
+        raise HTTPException(status_code=409, detail="A sync for this provider is already running")
     sync_run = SyncRun(source_type=source_type, status="running")
     db.add(sync_run)
     await db.commit()

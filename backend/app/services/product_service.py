@@ -8,7 +8,7 @@ from typing import Optional, List, Tuple
 
 from sqlalchemy import func, or_, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, load_only
 
 from app.models.product import Product
 from app.models.image import ProductImage
@@ -63,6 +63,7 @@ async def get_products(
     q = (
         select(Product)
         .options(
+            load_only(Product.id, Product.name, Product.slug, Product.price, Product.compare_at_price, Product.availability, Product.is_active, Product.source_type),
             selectinload(Product.images),
             selectinload(Product.product_categories),
         )
@@ -97,7 +98,7 @@ async def get_products(
 
     # Paginate
     offset = (page - 1) * page_size
-    q = q.order_by(Product.created_at.desc()).offset(offset).limit(page_size)
+    q = q.order_by(Product.created_at.desc(), Product.id.desc()).offset(offset).limit(page_size)
     result = await db.execute(q)
     products = result.scalars().unique().all()
 

@@ -1,49 +1,32 @@
+"""Create 52 products in an authorized Shopify DEVELOPMENT store only.
+Run from repository root: python scripts/populate_shopify_store.py --confirm-development-store
+Requires read_products, write_products; images are sent through productCreate media.
 """
-Populate Real Shopify Store with 50+ Products.
-
-Usage:
-  python scripts/populate_shopify_store.py
-
-Requires in .env:
-  SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
-  SHOPIFY_ADMIN_ACCESS_TOKEN=shpat_xxxx
-"""
+import argparse
 import os
-import sys
 import time
 import httpx
 from dotenv import load_dotenv
 
-load_dotenv()
-
-SHOPIFY_STORE_DOMAIN = os.getenv("SHOPIFY_STORE_DOMAIN", "").strip().rstrip("/")
-SHOPIFY_ADMIN_ACCESS_TOKEN = os.getenv("SHOPIFY_ADMIN_ACCESS_TOKEN", "").strip()
-
-if not SHOPIFY_STORE_DOMAIN or not SHOPIFY_ADMIN_ACCESS_TOKEN:
-    print("ERROR: SHOPIFY_STORE_DOMAIN and SHOPIFY_ADMIN_ACCESS_TOKEN must be set in .env")
-    sys.exit(1)
-
-URL = f"https://{SHOPIFY_STORE_DOMAIN}/admin/api/2024-10/graphql.json"
-HEADERS = {
-    "X-Shopify-Access-Token": SHOPIFY_ADMIN_ACCESS_TOKEN,
-    "Content-Type": "application/json",
-}
-
-MUTATION = """
-mutation CreateProduct($input: ProductInput!) {
-  productCreate(input: $input) {
-    product {
-      id
-      title
-      handle
-    }
-    userErrors {
-      field
-      message
-    }
+CREATE = """mutation($product: ProductCreateInput!, $media: [CreateMediaInput!]) {
+  productCreate(product: $product, media: $media) {
+    product { id title variants(first: 1) { nodes { id } } }
+    userErrors { field message }
   }
-}
-"""
+}"""
+UPDATE = """mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
+  productVariantsBulkUpdate(productId: $productId, variants: $variants) {
+    productVariants { id } userErrors { field message }
+  }
+}"""
+
+def graphql(client, url, headers, query, variables=None):
+    response = client.post(url, headers=headers, json={"query": query, "variables": variables or {}})
+    response.raise_for_status()
+    body = response.json()
+    if body.get("errors"):
+        raise RuntimeError(str(body["errors"]))
+    return body["data"]
 
 CARPET_TITLES = [
     "Rajdhani Imperial Medallion Rug", "Kashmir Heritage Pure Silk Carpet",
@@ -74,56 +57,46 @@ CARPET_TITLES = [
     "Beshiro Red Field Carpet", "Salor Imperial Silk-Weft Carpet"
 ]
 
-
 def create_products():
-    print(f"Connecting to Shopify store: {SHOPIFY_STORE_DOMAIN}")
-    created = 0
-
-    with httpx.Client(timeout=30.0) as client:
-        # Check shop
-        resp = client.post(URL, headers=HEADERS, json={"query": "{ shop { name } }"})
-        if resp.status_code != 200 or "errors" in resp.json():
-            print(f"Failed to authenticate with Shopify: {resp.text}")
-            sys.exit(1)
-        shop_name = resp.json().get("data", {}).get("shop", {}).get("name")
-        print(f"Authenticated with store '{shop_name}'. Creating products...")
-
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--confirm-development-store', action='store_true', required=True)
+    parser.parse_args()
+    load_dotenv()
+    domain = os.environ['SHOPIFY_STORE_DOMAIN'].strip().rstrip('/')
+    token = os.environ['SHOPIFY_ADMIN_ACCESS_TOKEN']
+    version = os.getenv('SHOPIFY_API_VERSION', '2026-07')
+    url = f'https://{domain}/admin/api/{version}/graphql.json'
+    headers = {'X-Shopify-Access-Token': token}
+    completed = 0
+    with httpx.Client(timeout=60) as client:
+        graphql(client, url, headers, '{ shop { name } }')
         for i, title in enumerate(CARPET_TITLES):
-            price = round(299.0 + (i * 45) % 1500, 2)
-            payload = {
-                "query": MUTATION,
-                "variables": {
-                    "input": {
-                        "title": title,
-                        "descriptionHtml": f"<p>Authentic hand-knotted {title}. Crafted with generational artisanal techniques.</p>",
-                        "status": "ACTIVE",
-                        "variants": [
-                            {
-                                "price": str(price),
-                                "sku": f"SHP-{1000 + i}",
-                            }
-                        ],
-                    }
-                },
-            }
-            res = client.post(URL, headers=HEADERS, json=payload)
-            if res.status_code == 200:
-                body = res.json()
-                data = body.get("data", {}).get("productCreate", {})
-                errors = data.get("userErrors", [])
-                if errors:
-                    print(f"[{i+1}/52] Error creating {title}: {errors}")
-                else:
-                    prod = data.get("product", {})
-                    created += 1
-                    print(f"[{i+1}/52] Created: {prod.get('title')} ({prod.get('id')})")
+            handle = f'catalog-maker-demo-{i+1:03d}'
+            lookup = graphql(client, url, headers,
+                'query($q: String!) { products(first: 1, query: $q) { nodes { id variants(first: 1) { nodes { id } } } } }',
+                {'q': f'handle:{handle}'})['products']['nodes']
+            if lookup:
+                product = lookup[0]
             else:
-                print(f"[{i+1}/52] HTTP error {res.status_code}: {res.text}")
+                result = graphql(client, url, headers, CREATE, {'product': {
+                    'title': title, 'handle': handle, 'status': 'ACTIVE',
+                    'productType': 'Handcrafted Rugs', 'tags': ['Catalog Maker Demo'],
+                    'descriptionHtml': f'<p>{title}: hand-woven wool, heritage motifs, suitable for living rooms. Size 5 x 8 ft.</p>',
+                }, 'media': [{'mediaContentType': 'IMAGE', 'alt': title,
+                    'originalSource': 'https://images.unsplash.com/photo-1600121848594-d8644e57abab?auto=format&fit=crop&w=960&q=80'}]})['productCreate']
+                if result.get('userErrors'):
+                    raise RuntimeError(str(result['userErrors']))
+                product = result['product']
+            result = graphql(client, url, headers, UPDATE, {'productId': product['id'], 'variants': [{
+                'id': product['variants']['nodes'][0]['id'], 'price': str(299 + (i * 45) % 1500),
+                'inventoryItem': {'sku': f'CM-DEMO-SHP-{i+1:03d}', 'tracked': False},
+            }]})['productVariantsBulkUpdate']
+            if result.get('userErrors'):
+                raise RuntimeError(str(result['userErrors']))
+            completed += 1
+            print(f'{completed}/52 ready: {title}')
+            time.sleep(0.5)
+    print(f'{completed} products ready. Import through Catalog Maker admin; record the actual sync.')
 
-            time.sleep(0.5)  # Rate limiting safety
-
-    print(f"\nDone! Created {created}/{len(CARPET_TITLES)} products in Shopify store.")
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     create_products()

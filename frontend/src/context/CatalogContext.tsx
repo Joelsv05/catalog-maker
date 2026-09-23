@@ -1,3 +1,4 @@
+import { buildWhatsAppUrl } from '../lib/whatsapp';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { CatalogSettings, Category, ProductListItem, WishlistItem, WhatsAppEnquiryItem } from '../types/catalog';
 import { api } from '../api/client';
@@ -151,34 +152,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
    */
   const generateWhatsAppUrl = (
     itemsToEnquire?: WhatsAppEnquiryItem[],
-    singleNote?: string
+    _singleNote?: string
   ): string => {
-    const rawNumber = settings?.whatsapp_number || '';
-    if (!rawNumber.replace(/[^0-9]/g, '')) return ''; 
-    // Clean phone number: digits and optional leading +
-    const cleanPhone = rawNumber.replace(/[^0-9]/g, '');
-    const currentDomain = window.location.origin;
-
-    const list = itemsToEnquire || enquiryItems;
-
-    let messageText = '';
-    if (list.length === 1 && singleNote) {
-      const item = list[0];
-      const prodUrl = `${currentDomain}?product=${item.id}`;
-      messageText = `Hi, I am interested in this product:\n• ${item.name} (${prodUrl})\nPlease share more details and pricing.`;
-    } else if (list.length > 0) {
-      const productLines = list
-        .map((p, idx) => {
-          const prodUrl = `${currentDomain}?product=${p.id}`;
-          return `${idx + 1}. ${p.name} - ${prodUrl}`;
-        })
-        .join('\n');
-      messageText = `Hi, I am interested in the following products:\n${productLines}\n\nPlease share more details and pricing.`;
-    } else {
-      messageText = `Hi, I am browsing your catalog and would like more details and pricing.`;
-    }
-
-    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`;
+    return buildWhatsAppUrl(settings?.whatsapp_number || '', window.location.origin, itemsToEnquire || enquiryItems);
   };
 
   // Product modal

@@ -111,7 +111,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
 
         {/* Credentials reminder */}
         <div className="mt-6 pt-5 border-t border-stone-700/60 text-center">
-          <p className="text-[11px] text-stone-400">
+          <p hidden={!import.meta.env.DEV} className="text-[11px] text-stone-400">
             Default evaluation credentials: <code className="text-amber-400">admin@catalogmaker.com</code> / <code className="text-amber-400">admin1234</code>
           </p>
           <button

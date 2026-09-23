@@ -1,4 +1,3 @@
-from copy import deepcopy
 from datetime import timezone
 import pytest
 from sqlalchemy import select
@@ -87,3 +86,36 @@ async def test_real_sync_failure_preserves_previous_data(db, monkeypatch):
     count = len((await db.execute(select(Product).where(Product.source_type == 'shopify'))).scalars().all())
     assert conn.product_count == count
     assert not conn.is_connected
+
+
+@pytest.mark.anyio
+async def test_category_crud_visibility_and_inactive_product(client):
+    from app.tests.conftest import get_admin_token
+    headers = {'Authorization': 'Bearer ' + await get_admin_token(client)}
+    category = await client.post('/api/v1/admin/categories', headers=headers,
+        json={'name': 'Visibility test', 'slug': 'visibility-regression', 'display_order': 99})
+    assert category.status_code == 201
+    cid = category.json()['id']
+    changed = await client.patch(f'/api/v1/admin/categories/{cid}', headers=headers,
+        json={'name': 'Hidden category', 'is_visible': False, 'display_order': 2})
+    assert changed.json()['display_order'] == 2
+    assert cid not in [c['id'] for c in (await client.get('/api/v1/catalog/categories')).json()]
+    created = await client.post('/api/v1/admin/products', headers=headers,
+        json={'name': 'Inactive item', 'is_active': False, 'price': 4, 'category_ids': [cid]})
+    assert created.status_code == 201
+    pid = created.json()['id']
+    assert (await client.get(f'/api/v1/catalog/products/{pid}')).status_code == 404
+    assert (await client.get(f'/api/v1/admin/products/{pid}', headers=headers)).status_code == 200
+    updated = await client.patch(f'/api/v1/admin/products/{pid}', headers=headers, json={'price': None})
+    assert updated.json()['price'] is None
+    assert (await client.delete(f'/api/v1/admin/categories/{cid}', headers=headers)).status_code == 204
+    assert (await client.get('/api/v1/admin/products')).status_code in (401, 403)
+
+
+@pytest.mark.anyio
+async def test_demo_blocked_in_production(client, monkeypatch):
+    from app.tests.conftest import get_admin_token
+    from app.core.config import settings
+    headers = {'Authorization': 'Bearer ' + await get_admin_token(client)}
+    monkeypatch.setattr(settings, 'app_env', 'production')
+    assert (await client.post('/api/v1/admin/seed-demo', headers=headers)).status_code == 404

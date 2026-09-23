@@ -1,32 +1,12 @@
+"""Create 52 products in an authorized WooCommerce DEVELOPMENT store.
+Run from repository root: python scripts/populate_woocommerce_store.py --confirm-development-store
+Reuses deterministic SKUs so reruns do not create duplicates.
 """
-Populate Real WooCommerce Store with 50+ Products.
-
-Usage:
-  python scripts/populate_woocommerce_store.py
-
-Requires in .env:
-  WOOCOMMERCE_STORE_URL=https://your-wordpress-site.com
-  WOOCOMMERCE_CONSUMER_KEY=ck_xxxx
-  WOOCOMMERCE_CONSUMER_SECRET=cs_xxxx
-"""
+import argparse
 import os
-import sys
 import time
 import httpx
 from dotenv import load_dotenv
-
-load_dotenv()
-
-WOOCOMMERCE_STORE_URL = os.getenv("WOOCOMMERCE_STORE_URL", "").strip().rstrip("/")
-WOOCOMMERCE_CONSUMER_KEY = os.getenv("WOOCOMMERCE_CONSUMER_KEY", "").strip()
-WOOCOMMERCE_CONSUMER_SECRET = os.getenv("WOOCOMMERCE_CONSUMER_SECRET", "").strip()
-
-if not WOOCOMMERCE_STORE_URL or not WOOCOMMERCE_CONSUMER_KEY or not WOOCOMMERCE_CONSUMER_SECRET:
-    print("ERROR: WOOCOMMERCE_STORE_URL, WOOCOMMERCE_CONSUMER_KEY, and WOOCOMMERCE_CONSUMER_SECRET must be set in .env")
-    sys.exit(1)
-
-BASE_URL = f"{WOOCOMMERCE_STORE_URL}/wp-json/wc/v3"
-AUTH = (WOOCOMMERCE_CONSUMER_KEY, WOOCOMMERCE_CONSUMER_SECRET)
 
 DECOR_TITLES = [
     "Solid Sheesham Dining Table", "Artisanal Brass Temple Lantern",
@@ -57,56 +37,54 @@ DECOR_TITLES = [
     "Reclaimed Railway Sleeper Table", "Monolithic Sandstone Garden Vessel"
 ]
 
-
 def create_products():
-    print(f"Connecting to WooCommerce store: {WOOCOMMERCE_STORE_URL}")
-    created = 0
-
-    with httpx.Client(timeout=30.0) as client:
-        # Check system status
-        resp = client.get(f"{BASE_URL}/system_status", auth=AUTH)
-        if resp.status_code != 200:
-            print(f"Failed to connect to WooCommerce: HTTP {resp.status_code}: {resp.text[:300]}")
-            sys.exit(1)
-        print("Connected to WooCommerce store. Creating products in batches...")
-
-        # Batch in groups of 10
-        batch_size = 10
-        for i in range(0, len(DECOR_TITLES), batch_size):
-            chunk = DECOR_TITLES[i:i + batch_size]
-            create_items = []
-            for j, title in enumerate(chunk):
-                idx = i + j
-                price = round(89.0 + (idx * 32.5) % 850, 2)
-                create_items.append({
-                    "name": title,
-                    "type": "simple",
-                    "regular_price": str(price),
-                    "description": f"<p>Artisanal {title}. Individually crafted using traditional methods and sustainable materials.</p>",
-                    "short_description": f"<p>Curated {title} for refined living spaces.</p>",
-                    "sku": f"WC-{2000 + idx}",
-                    "manage_stock": True,
-                    "stock_quantity": 15 + (idx * 3) % 25,
-                    "status": "publish",
-                })
-
-            res = client.post(
-                f"{BASE_URL}/products/batch",
-                auth=AUTH,
-                json={"create": create_items},
-            )
-            if res.status_code in (200, 201):
-                data = res.json()
-                successful = data.get("create", [])
-                created += len(successful)
-                print(f"Created batch {i // batch_size + 1}: {len(successful)} products.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--confirm-development-store', action='store_true', required=True)
+    parser.parse_args()
+    load_dotenv()
+    base = os.environ['WOOCOMMERCE_STORE_URL'].rstrip('/') + '/wp-json/wc/v3'
+    auth = (os.environ['WOOCOMMERCE_CONSUMER_KEY'], os.environ['WOOCOMMERCE_CONSUMER_SECRET'])
+    completed = 0
+    with httpx.Client(auth=auth, timeout=60) as client:
+        def request(method, path, **kwargs):
+            r = client.request(method, base + path, **kwargs)
+            r.raise_for_status()
+            value = r.json()
+            if isinstance(value, dict) and value.get('code'):
+                raise RuntimeError(value.get('message', value['code']))
+            return value
+        categories = request('GET', '/products/categories', params={'slug': 'catalog-maker-demo'})
+        category = categories[0] if categories else request('POST', '/products/categories', json={
+            'name': 'Catalog Maker Demo', 'slug': 'catalog-maker-demo'})
+        for i, title in enumerate(DECOR_TITLES):
+            sku = f'CM-DEMO-WC-{i+1:03d}'
+            existing = request('GET', '/products', params={'sku': sku})
+            variable = i % 10 == 0
+            data = {'name': title, 'sku': sku, 'status': 'publish',
+                'type': 'variable' if variable else 'simple',
+                'description': f'<p>{title}. Individually crafted from sustainable materials for refined living spaces.</p>',
+                'categories': [{'id': category['id']}],
+                'images': [{'src': 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=960&q=80', 'alt': title}],
+            }
+            price = 89 + (i * 32.5) % 850
+            if variable:
+                data['attributes'] = [{'name': 'Finish', 'visible': True, 'variation': True, 'options': ['Natural', 'Walnut']}]
             else:
-                print(f"Batch failed: HTTP {res.status_code}: {res.text[:200]}")
+                data.update(regular_price=str(price), manage_stock=True, stock_quantity=0 if i % 9 == 0 else 15)
+            product = request('PUT', f"/products/{existing[0]['id']}", json=data) if existing else request('POST', '/products', json=data)
+            if variable:
+                variations = request('GET', f"/products/{product['id']}/variations", params={'per_page':100})
+                for j, finish in enumerate(['Natural', 'Walnut']):
+                    vsku = f'{sku}-{j}'
+                    old = next((v for v in variations if v['sku'] == vsku), None)
+                    path = f"/products/{product['id']}/variations"
+                    if old: path += f"/{old['id']}"
+                    request('PUT' if old else 'POST', path, json={'sku': vsku, 'regular_price': str(price + j*20),
+                        'manage_stock': True, 'stock_quantity': 10, 'attributes': [{'name': 'Finish', 'option': finish}]})
+            completed += 1
+            print(f'{completed}/52 ready: {title}')
+            time.sleep(0.25)
+    print(f'{completed} products ready. Import through Catalog Maker admin and record the sync.')
 
-            time.sleep(1)
-
-    print(f"\nDone! Created {created}/{len(DECOR_TITLES)} products in WooCommerce store.")
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     create_products()

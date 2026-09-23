@@ -127,11 +127,14 @@ async def _fetch_page(client: httpx.AsyncClient, cursor: Optional[str] = None) -
         headers=_headers(),
         json={
             "query": PRODUCTS_QUERY,
-            "variables": {"first": 50, "after": cursor},
+            "variables": {"first": 10, "after": cursor},
         },
     )
     resp.raise_for_status()
-    return resp.json()
+    body = resp.json()
+    if body.get('errors'):
+        raise ValueError(f"Shopify GraphQL error: {body['errors']}")
+    return body
 
 
 async def fetch_all_products() -> AsyncGenerator[Dict[str, Any], None]:

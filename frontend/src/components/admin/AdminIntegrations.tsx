@@ -103,7 +103,7 @@ export const AdminIntegrations: React.FC = () => {
   };
 
   const handleSeedDemo = async () => {
-    if (!window.confirm('Import 52 Shopify & 52 WooCommerce demo products for local development & evaluation?')) {
+    if (!window.confirm('Create 104 local sample products? This does not connect to Shopify or WooCommerce or satisfy the real import requirement.')) {
       return;
     }
     setSeedingDemo(true);
@@ -111,7 +111,7 @@ export const AdminIntegrations: React.FC = () => {
     try {
       const res = await api.seedDemoData();
       setSeedNotice(
-        `Seeded ${res.total_demo_products} demo products for evaluation (${res.shopify_products_count} Shopify, ${res.woocommerce_products_count} WooCommerce).`
+        `Prepared ${res.total_demo_products} local sample products. No external provider import was performed.`
       );
       loadData();
     } catch (err: any) {
@@ -144,6 +144,7 @@ export const AdminIntegrations: React.FC = () => {
           </button>
           <button
             onClick={handleSeedDemo}
+            hidden={!import.meta.env.DEV}
             disabled={seedingDemo}
             className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shadow-sm disabled:opacity-50"
           >
@@ -174,7 +175,7 @@ export const AdminIntegrations: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-stone-900">Shopify Admin API</h3>
-                  <span className="text-[11px] text-stone-400 font-mono">GraphQL Admin (2024-10)</span>
+                  <span className="text-[11px] text-stone-400 font-mono">GraphQL Admin · version configured on server</span>
                 </div>
               </div>
 

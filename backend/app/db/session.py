@@ -23,7 +23,7 @@ if "sqlite" in _db_url:
 
 engine = create_async_engine(
     _db_url,
-    echo=settings.app_env == "development",
+    echo=settings.log_level.upper() == "DEBUG",
     connect_args=connect_args,
 )
 

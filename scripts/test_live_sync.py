@@ -6,6 +6,11 @@ Usage:
   python scripts/test_live_sync.py woocommerce
 """
 import sys
+from pathlib import Path
+import os
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+os.chdir(ROOT / "backend")
 import asyncio
 from app.db.session import AsyncSessionLocal
 from app.integrations.shopify.client import test_shopify_connection
