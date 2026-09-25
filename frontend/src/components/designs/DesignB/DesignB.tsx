@@ -135,7 +135,8 @@ export const DesignB: React.FC<DesignBProps> = ({ onOpenAdmin }) => {
 
         {/* ── Editorial Category Reel ────────────────────────────────────────── */}
         <div className="border-t border-stone-800/60 bg-[#0f1422]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <nav aria-label="Product categories" className="category-navigation max-w-7xl mx-auto no-scrollbar">
+          <div className="category-navigation-track px-4 sm:px-6 py-2.5 gap-2">
             <button
               onClick={() => {
                 setSelectedCategoryId(null);
@@ -166,6 +167,7 @@ export const DesignB: React.FC<DesignBProps> = ({ onOpenAdmin }) => {
               </button>
             ))}
           </div>
+          </nav>
         </div>
       </header>
 

@@ -222,7 +222,8 @@ export const DesignA: React.FC<DesignAProps> = ({ onOpenAdmin }) => {
 
         {/* ── Category Pill Tabs (Sticky Touch-Friendly Scroll) ───────────────── */}
         <div className="border-t border-stone-200/60 bg-[#f7f4ef]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <nav aria-label="Product categories" className="category-navigation max-w-7xl mx-auto no-scrollbar">
+          <div className="category-navigation-track px-4 sm:px-6 py-2 gap-2">
             <button
               onClick={() => {
                 setSelectedCategoryId(null);
@@ -253,6 +254,7 @@ export const DesignA: React.FC<DesignAProps> = ({ onOpenAdmin }) => {
               </button>
             ))}
           </div>
+          </nav>
         </div>
       </header>
 

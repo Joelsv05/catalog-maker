@@ -93,6 +93,27 @@ html, body {
 .animate-pulse { animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 
 /* Scrollbar styles */
+.category-navigation {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Padding belongs to the content track so its trailing space scrolls into view. */
+.category-navigation-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
+}
+
+.category-navigation-track > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

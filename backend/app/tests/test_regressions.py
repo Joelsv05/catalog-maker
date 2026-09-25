@@ -56,6 +56,12 @@ def test_production_rejects_defaults():
     assert Settings(**valid).app_env == 'production'
     with pytest.raises(ValueError):
         Settings(**{**valid, 'cors_origins': '*'})
+    for password in ('admin1234', 'change-me-in-production'):
+        with pytest.raises(ValueError):
+            Settings(**{**valid, 'admin_password': password})
+    for secret in ('dev-secret-please-change-in-production', 'your-very-long-random-secret-key-here', 'secret'):
+        with pytest.raises(ValueError):
+            Settings(**{**valid, 'jwt_secret_key': secret})
 
 
 @pytest.mark.anyio

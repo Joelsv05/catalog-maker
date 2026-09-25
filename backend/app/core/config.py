@@ -19,11 +19,11 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./catalog_maker.db"
 
     # ── Admin ───────────────────────────────────────────────────────────────
-    admin_email: str = "admin@catalogmaker.com"
-    admin_password: str = "admin1234"
+    admin_email: str
+    admin_password: str
 
     # ── JWT ─────────────────────────────────────────────────────────────────
-    jwt_secret_key: str = "dev-secret-please-change-in-production"
+    jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 1440  # 24 hours
 

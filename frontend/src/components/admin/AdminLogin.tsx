@@ -8,8 +8,8 @@ interface AdminLoginProps {
 }
 
 export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackToCatalog }) => {
-  const [email, setEmail] = useState('admin@catalogmaker.com');
-  const [password, setPassword] = useState('admin1234');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +69,8 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 bg-stone-900/90 border border-stone-700 rounded-xl text-sm text-white focus:outline-hidden focus:border-amber-500 transition"
-                placeholder="admin@catalogmaker.com"
+                placeholder="Enter your email"
+                autoComplete="username"
               />
             </div>
           </div>
@@ -85,6 +86,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
               />
               <input
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -109,11 +111,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onBackTo
           </button>
         </form>
 
-        {/* Credentials reminder */}
         <div className="mt-6 pt-5 border-t border-stone-700/60 text-center">
-          <p hidden={!import.meta.env.DEV} className="text-[11px] text-stone-400">
-            Default evaluation credentials: <code className="text-amber-400">admin@catalogmaker.com</code> / <code className="text-amber-400">admin1234</code>
-          </p>
           <button
             onClick={onBackToCatalog}
             className="mt-3 text-xs text-stone-400 hover:text-white underline transition"

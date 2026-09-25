@@ -2,6 +2,13 @@
 Backend test suite.
 Uses pytest-asyncio with an in-memory SQLite database.
 """
+import os
+
+# Explicit test-only configuration; production code has no credential defaults.
+os.environ['ADMIN_EMAIL'] = 'admin@catalogmaker.com'
+os.environ['ADMIN_PASSWORD'] = 'admin1234'
+os.environ['JWT_SECRET_KEY'] = 'test-only-secret-for-isolated-backend-tests'
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
