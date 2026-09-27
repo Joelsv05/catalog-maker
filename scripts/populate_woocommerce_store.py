@@ -64,8 +64,7 @@ def create_products():
                 'type': 'variable' if variable else 'simple',
                 'description': f'<p>{title}. Individually crafted from sustainable materials for refined living spaces.</p>',
                 'categories': [{'id': category['id']}],
-                'images': [{'src': 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=960&q=80', 'alt': title}],
-            }
+                       }
             price = 89 + (i * 32.5) % 850
             if variable:
                 data['attributes'] = [{'name': 'Finish', 'visible': True, 'variation': True, 'options': ['Natural', 'Walnut']}]
