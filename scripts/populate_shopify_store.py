@@ -4,9 +4,11 @@ Requires read_products, write_products; images are sent through productCreate me
 """
 import argparse
 import os
-import time
+import asyncio
+import sys
+from pathlib import Path
 import httpx
-from dotenv import load_dotenv
+
 
 CREATE = """mutation($product: ProductCreateInput!, $media: [CreateMediaInput!]) {
   productCreate(product: $product, media: $media) {
@@ -20,13 +22,9 @@ UPDATE = """mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
   }
 }"""
 
-def graphql(client, url, headers, query, variables=None):
-    response = client.post(url, headers=headers, json={"query": query, "variables": variables or {}})
-    response.raise_for_status()
-    body = response.json()
-    if body.get("errors"):
-        raise RuntimeError(str(body["errors"]))
-    return body["data"]
+async def graphql(client, query, variables=None):
+    from app.integrations.shopify.auth import graphql_request
+    return (await graphql_request(client, query, variables))["data"]
 
 CARPET_TITLES = [
     "Rajdhani Imperial Medallion Rug", "Kashmir Heritage Pure Silk Carpet",
@@ -57,46 +55,47 @@ CARPET_TITLES = [
     "Beshiro Red Field Carpet", "Salor Imperial Silk-Weft Carpet"
 ]
 
-def create_products():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--confirm-development-store', action='store_true', required=True)
-    parser.parse_args()
-    load_dotenv()
-    domain = os.environ['SHOPIFY_STORE_DOMAIN'].strip().rstrip('/')
-    token = os.environ['SHOPIFY_ADMIN_ACCESS_TOKEN']
-    version = os.getenv('SHOPIFY_API_VERSION', '2026-07')
-    url = f'https://{domain}/admin/api/{version}/graphql.json'
-    headers = {'X-Shopify-Access-Token': token}
+async def populate_products():
     completed = 0
-    with httpx.Client(timeout=60) as client:
-        graphql(client, url, headers, '{ shop { name } }')
+    async with httpx.AsyncClient(timeout=60) as client:
+        await graphql(client, '{ shop { name } }')
         for i, title in enumerate(CARPET_TITLES):
             handle = f'catalog-maker-demo-{i+1:03d}'
-            lookup = graphql(client, url, headers,
+            lookup = (await graphql(client,
                 'query($q: String!) { products(first: 1, query: $q) { nodes { id variants(first: 1) { nodes { id } } } } }',
-                {'q': f'handle:{handle}'})['products']['nodes']
+                {'q': f'handle:{handle}'}))['products']['nodes']
             if lookup:
                 product = lookup[0]
             else:
-                result = graphql(client, url, headers, CREATE, {'product': {
+                result = (await graphql(client, CREATE, {'product': {
                     'title': title, 'handle': handle, 'status': 'ACTIVE',
                     'productType': 'Handcrafted Rugs', 'tags': ['Catalog Maker Demo'],
                     'descriptionHtml': f'<p>{title}: hand-woven wool, heritage motifs, suitable for living rooms. Size 5 x 8 ft.</p>',
                 }, 'media': [{'mediaContentType': 'IMAGE', 'alt': title,
-                    'originalSource': 'https://images.unsplash.com/photo-1600121848594-d8644e57abab?auto=format&fit=crop&w=960&q=80'}]})['productCreate']
+                    'originalSource': 'https://images.unsplash.com/photo-1600121848594-d8644e57abab?auto=format&fit=crop&w=960&q=80'}]}))['productCreate']
                 if result.get('userErrors'):
                     raise RuntimeError(str(result['userErrors']))
                 product = result['product']
-            result = graphql(client, url, headers, UPDATE, {'productId': product['id'], 'variants': [{
+            result = (await graphql(client, UPDATE, {'productId': product['id'], 'variants': [{
                 'id': product['variants']['nodes'][0]['id'], 'price': str(299 + (i * 45) % 1500),
                 'inventoryItem': {'sku': f'CM-DEMO-SHP-{i+1:03d}', 'tracked': False},
-            }]})['productVariantsBulkUpdate']
+            }]}))['productVariantsBulkUpdate']
             if result.get('userErrors'):
                 raise RuntimeError(str(result['userErrors']))
             completed += 1
             print(f'{completed}/52 ready: {title}')
-            time.sleep(0.5)
+            await asyncio.sleep(0.5)
     print(f'{completed} products ready. Import through Catalog Maker admin; record the actual sync.')
+
+def create_products():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--confirm-development-store', action='store_true', required=True)
+    parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / 'backend'))
+    os.chdir(root / 'backend')
+    asyncio.run(populate_products())
+
 
 if __name__ == '__main__':
     create_products()

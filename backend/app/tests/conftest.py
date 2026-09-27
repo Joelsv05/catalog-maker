@@ -5,6 +5,11 @@ Uses pytest-asyncio with an in-memory SQLite database.
 import os
 
 # Explicit test-only configuration; production code has no credential defaults.
+os.environ['SHOPIFY_SHOP'] = 'test'
+os.environ['SHOPIFY_CLIENT_ID'] = 'test-client'
+os.environ['SHOPIFY_CLIENT_SECRET'] = 'test-secret'
+os.environ['SHOPIFY_API_VERSION'] = '2026-07'
+
 os.environ['ADMIN_EMAIL'] = 'admin@catalogmaker.com'
 os.environ['ADMIN_PASSWORD'] = 'admin1234'
 os.environ['JWT_SECRET_KEY'] = 'test-only-secret-for-isolated-backend-tests'
@@ -81,3 +86,9 @@ async def get_admin_token(client: AsyncClient) -> str:
         data={"username": "admin@catalogmaker.com", "password": "admin1234"},
     )
     return resp.json()["access_token"]
+
+
+@pytest.fixture(autouse=True)
+def isolated_shopify_token_cache(monkeypatch):
+    from app.integrations.shopify import auth
+    monkeypatch.setattr(auth, 'token_cache', auth.TokenCache())

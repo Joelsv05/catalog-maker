@@ -3,6 +3,7 @@ import json
 import httpx
 import pytest
 from app.integrations.shopify import client as shopify
+from app.integrations.shopify import auth as shopify_auth
 from app.integrations.woocommerce import client as woo
 
 
@@ -10,6 +11,9 @@ from app.integrations.woocommerce import client as woo
 async def test_shopify_product_and_nested_pagination(monkeypatch):
     calls = []
     def handle(request):
+        if request.url.path.endswith('/oauth/access_token'):
+            return httpx.Response(200, json={'access_token': 'mock-token', 'expires_in': 86400})
+        assert request.headers['X-Shopify-Access-Token'] == 'mock-token'
         body = json.loads(request.content)
         calls.append(body)
         if 'GetProducts' in body['query']:
@@ -22,7 +26,7 @@ async def test_shopify_product_and_nested_pagination(monkeypatch):
             'edges': [{'node': {'id': 'gid://shopify/ProductVariant/7', 'price': '12', 'selectedOptions': []}}],
             'pageInfo': {'hasNextPage': False, 'endCursor': 'v2'}}}}})
     real = httpx.AsyncClient
-    monkeypatch.setattr(shopify.settings, 'shopify_store_domain', 'test.myshopify.com')
+    monkeypatch.setattr(shopify_auth.settings, 'shopify_shop', 'test')
     monkeypatch.setattr(shopify.httpx, 'AsyncClient', lambda **kw: real(transport=httpx.MockTransport(handle), **kw))
     values = [p async for p in shopify.fetch_all_products()]
     assert len(values) == 2
@@ -54,8 +58,8 @@ async def test_woo_product_and_variation_pages(monkeypatch):
 @pytest.mark.anyio
 async def test_shopify_http_error_never_connected(monkeypatch):
     real = httpx.AsyncClient
-    monkeypatch.setattr(shopify.settings, 'shopify_store_domain', 'test.myshopify.com')
-    monkeypatch.setattr(shopify.settings, 'shopify_admin_access_token', 'test-token')
+    monkeypatch.setattr(shopify_auth.settings, 'shopify_shop', 'test')
+    monkeypatch.setattr(shopify_auth.settings, 'shopify_client_secret', 'test-secret')
     monkeypatch.setattr(shopify.httpx, 'AsyncClient', lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(401, json={})), **kw))
     success, _ = await shopify.test_shopify_connection()
     assert not success

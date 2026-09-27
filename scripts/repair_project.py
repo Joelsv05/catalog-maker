@@ -22,7 +22,6 @@ edit('frontend/src/components/admin/AdminCategories.tsx', '(cat, idx)', '(cat)')
 edit('frontend/src/components/admin/AdminIntegrations.tsx', '[loadingRunId, setLoadingRunId]', '[, setLoadingRunId]')
 edit('frontend/src/components/admin/AdminSettings.tsx', '[settings, setSettings]', '[, setSettings]')
 edit('backend/app/core/config.py', 'from pydantic_settings', 'from pydantic import model_validator\nfrom pydantic_settings')
-edit('backend/app/core/config.py', 'shopify_store_domain: str', 'shopify_api_version: str = "2026-07"\n    shopify_store_domain: str')
 edit('backend/app/core/config.py', '\n\nsettings = Settings()', '''
     @model_validator(mode="after")
     def secure_production(self):

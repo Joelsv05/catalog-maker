@@ -8,25 +8,12 @@ from typing import Tuple, List, Optional, Dict, Any, AsyncGenerator
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from app.core.config import settings
-
 logger = logging.getLogger(__name__)
 
 from app.integrations.timestamps import parse_timestamp
 
 
-def _shopify_base_url() -> str:
-    domain = settings.shopify_store_domain.strip().rstrip("/")
-    if not domain:
-        raise ValueError("SHOPIFY_STORE_DOMAIN is not configured")
-    return f"https://{domain}/admin/api/{settings.shopify_api_version}/graphql.json"
-
-
-def _headers() -> dict:
-    return {
-        "X-Shopify-Access-Token": settings.shopify_admin_access_token,
-        "Content-Type": "application/json",
-    }
+from app.integrations.shopify.auth import graphql_request
 
 
 PRODUCTS_QUERY = """
@@ -101,40 +88,21 @@ query GetProducts($first: Int!, $after: String) {
 
 async def test_shopify_connection() -> Tuple[bool, str]:
     """Test Shopify API connection."""
-    if not settings.shopify_store_domain or not settings.shopify_admin_access_token:
-        return False, "Shopify credentials not configured"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(
-                _shopify_base_url(),
-                headers=_headers(),
-                json={"query": "{ shop { name } }"},
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            if "errors" in data:
-                return False, f"GraphQL error: {data['errors']}"
-            shop_name = data.get("data", {}).get("shop", {}).get("name", "Unknown")
+            data = await graphql_request(client, "{ shop { name } }")
+            shop_name = data["data"]["shop"]["name"]
+            if not shop_name:
+                return False, "Shopify returned no store name"
             return True, f"Connected to Shopify store: {shop_name}"
-    except Exception as e:
-        return False, f"Connection failed: {str(e)}"
+    except Exception:
+        # Never return upstream response bodies or credentials to the admin UI.
+        return False, "Shopify connection failed. Check client credentials, shop, and app installation/scopes."
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 async def _fetch_page(client: httpx.AsyncClient, cursor: Optional[str] = None) -> dict:
-    resp = await client.post(
-        _shopify_base_url(),
-        headers=_headers(),
-        json={
-            "query": PRODUCTS_QUERY,
-            "variables": {"first": 10, "after": cursor},
-        },
-    )
-    resp.raise_for_status()
-    body = resp.json()
-    if body.get('errors'):
-        raise ValueError(f"Shopify GraphQL error: {body['errors']}")
-    return body
+    return await graphql_request(client, PRODUCTS_QUERY, {"first": 10, "after": cursor})
 
 
 async def fetch_all_products() -> AsyncGenerator[Dict[str, Any], None]:
@@ -145,9 +113,6 @@ async def fetch_all_products() -> AsyncGenerator[Dict[str, Any], None]:
     async with httpx.AsyncClient(timeout=30.0) as client:
         while has_next:
             data = await _fetch_page(client, cursor)
-
-            if "errors" in data:
-                raise ValueError(f"Shopify GraphQL error: {data['errors']}")
 
             products_data = data.get("data", {}).get("products", {})
             edges = products_data.get("edges", [])
@@ -162,15 +127,11 @@ async def fetch_all_products() -> AsyncGenerator[Dict[str, Any], None]:
                 ):
                     connection = node.get(field, {})
                     while connection.get('pageInfo', {}).get('hasNextPage'):
-                        next_cursor = connection['pageInfo']['endCursor']
+                        next_cursor = connection['pageInfo'].get('endCursor')
+                        if not next_cursor:
+                            raise ValueError('Shopify returned a missing nested cursor')
                         query = 'query($id: ID!, $after: String) { product(id: $id) { ' + field + '(first: 100, after: $after) { pageInfo { hasNextPage endCursor } edges { node { ' + selection + ' } } } } }'
-                        response = await client.post(_shopify_base_url(), headers=_headers(), json={
-                            'query': query, 'variables': {'id': node['id'], 'after': next_cursor},
-                        })
-                        response.raise_for_status()
-                        body = response.json()
-                        if body.get('errors'):
-                            raise ValueError('Shopify nested connection request failed')
+                        body = await graphql_request(client, query, {'id': node['id'], 'after': next_cursor})
                         page = body['data']['product'][field]
                         if page.get('pageInfo', {}).get('hasNextPage') and page['pageInfo']['endCursor'] == next_cursor:
                             raise ValueError('Shopify returned a repeated nested cursor')

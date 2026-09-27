@@ -227,8 +227,8 @@ export const AdminIntegrations: React.FC = () => {
                   : 'Never'}
               </p>
               <p className="text-[10px] text-stone-400">
-                Credentials in .env: <code>SHOPIFY_STORE_DOMAIN</code> &{' '}
-                <code>SHOPIFY_ADMIN_ACCESS_TOKEN</code>
+                Credentials in .env: <code>SHOPIFY_SHOP</code> &{' '}
+                <code>SHOPIFY_CLIENT_ID</code> & <code>SHOPIFY_CLIENT_SECRET</code>
               </p>
             </div>
           </div>

@@ -6,7 +6,7 @@ This plan outlines the end-to-end execution to complete the Catalog Maker projec
 
 > [!IMPORTANT]
 > **External Credentials Status**:
-> Live Shopify and WooCommerce stores require external API keys (`SHOPIFY_STORE_DOMAIN`, `SHOPIFY_ADMIN_ACCESS_TOKEN`, `WOOCOMMERCE_STORE_URL`, `WOOCOMMERCE_CONSUMER_KEY`, `WOOCOMMERCE_CONSUMER_SECRET`).
+> Live Shopify and WooCommerce stores require external API keys (`SHOPIFY_SHOP`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`, `SHOPIFY_API_VERSION=2026-07`, `WOOCOMMERCE_STORE_URL`, `WOOCOMMERCE_CONSUMER_KEY`, `WOOCOMMERCE_CONSUMER_SECRET`).
 > 
 > As specified in the assignment ("If the external environments cannot remain live..."), we will:
 > 1. Complete and test the live integration clients (`app/integrations/shopify/client.py` and `app/integrations/woocommerce/client.py`).

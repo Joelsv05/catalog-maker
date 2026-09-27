@@ -3,7 +3,7 @@ Application configuration — reads from environment variables / .env file.
 """
 import os
 from typing import List
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,8 +36,9 @@ class Settings(BaseSettings):
 
     # ── Shopify ──────────────────────────────────────────────────────────────
     shopify_api_version: str = "2026-07"
-    shopify_store_domain: str = ""
-    shopify_admin_access_token: str = ""
+    shopify_shop: str = ""
+    shopify_client_id: str = ""
+    shopify_client_secret: str = Field(default="", repr=False)
 
     # ── WooCommerce ──────────────────────────────────────────────────────────
     woocommerce_store_url: str = ""
