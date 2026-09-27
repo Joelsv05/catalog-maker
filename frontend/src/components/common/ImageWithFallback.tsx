@@ -14,7 +14,12 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
 
-  const finalSrc = error || !src ? fallbackSrc : src;
+  const isPlaceholder = 
+       !src || 
+       src.includes('placehold.co') || 
+       src.includes('image-placeholder');
+
+const finalSrc = error || isPlaceholder ? fallbackSrc : src;
 
   return (
     <div className={`relative overflow-hidden ${className}`}>
