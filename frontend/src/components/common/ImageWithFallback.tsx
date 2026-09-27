@@ -8,7 +8,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
   alt = 'Product image',
   className = '',
-  fallbackSrc = '/image-placeholder.svg',
+  fallbackSrc = 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=900&q=80',
   ...props
 }) => {
   const [loaded, setLoaded] = useState(false);
